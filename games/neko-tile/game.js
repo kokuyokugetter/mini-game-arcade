@@ -3,7 +3,15 @@ const $ = id => document.getElementById(id);
 const board = $("board");
 const paint = ["#ffda32","#26b2ef","#ee5753","#26a592","#626bc0","#ff9612","#a64bb5","#9bcc62","#fa92bb"];
 const names = ["黄","水色","赤","青緑","藍","オレンジ","紫","黄緑","ピンク"];
-const modes = [[5,5],[7,7],[9,8]];
+const modes = [[5,5],[7,7],[9,8],[9,7]];
+const strategies = [
+  "まずは、1マスだけの色を探そう。",
+  "行・列・色を見比べて、置けない場所を絞ろう。",
+  "序盤から候補が競合。何度も別の行や色に注目しよう。",
+  "猫を仮置きして、その先で矛盾する場所を見抜こう。"
+];
+const levelOf = (n,c) => modes.findIndex(([rows,colors]) => rows===n && colors===c);
+let hints = 0;
 const instructions = "タップで ×　ダブルタップで猫\n空きマスからなぞって ×、× からなぞって消す";
 let p, state, historyStack, trial, won, drag, tap, busy;
 let size = 7, count = 7;
@@ -21,11 +29,22 @@ document.querySelectorAll("i").forEach((icon,k) => {
 const reserves = [
   [[1,3,5,9,10],[1,12,20,23,24],[12,23,24,25,35]],
   [[2,8,16,20,22],[2,16,20,24,49],[24,54,108,155,175]],
-  [[11,18,31,35,37],[11,31,39,45,59],[31,90,92,100,121]],
+  [[74, 151, 188, 221, 279, 419, 427, 503, 511, 535],[11,31,39,45,59],[31,90,92,100,121]],
   [[34,39,89,92,93],[34,39,89,106,137],[89,152,272,287,291]],
-  [[4,12,93,136,137],[93,136,152,191,207],[332,399,519,1252,1354]],
+  [[4,12,93,136,137],[2550, 3302, 5354, 11739, 13335, 14465, 15672, 18710, 26994, 34826, 40003, 44753, 46227, 47261, 53313, 53608, 62022, 63279, 64077, 64392, 64585, 68105, 72515, 76405, 77226, 83708, 90027, 90483, 90947, 91311, 94586, 95747, 96553, 98579, 98929, 99106, 100126, 100852, 102404, 105394, 105407, 105545, 107136, 110858, 111148, 113070, 113576, 113646, 115819, 125510, 126059, 131757, 132842, 135337, 143230, 146318],
+   [3302, 11739, 54410, 61213, 90483, 96553, 105394, 179479, 181768, 182533, 211686, 219479, 224242, 250109, 250451, 253032, 259167, 264118, 265295, 286085, 297746, 306342, 318895, 339391, 347413, 372561, 404721, 406582, 407610, 426564]],
 ];
+// Shuffle the scarce advanced boards without replacement, then verify each
+// selected layout again before showing it. Keep separate decks across levels.
+const decks = new Map();
+function draw(c, seeds) {
+  if (!decks.get(c)?.length) decks.set(c,seeds.slice());
+  const deck = decks.get(c);
+  return deck.splice(Math.floor(Math.random()*deck.length),1)[0];
+}
+
 function generate(n,c) {
+  const level = levelOf(n,c);
   const g = puzzle.geometry(n);
   busy = true;
   tap = drag = null;
@@ -37,14 +56,17 @@ function generate(n,c) {
   function batch() {
     const end = performance.now()+12;
     do {
-      let seed = backup[(offset+tries)%backup.length];
-      const candidate = tries<500 ? puzzle.build(g,c) :
+      let seed = level>=2 ? draw(c,backup) : backup[(offset+tries)%backup.length];
+      const candidate = level<2 && tries<500 ? puzzle.build(g,c) :
         puzzle.build(g,c,()=> (seed=seed*16807%2147483647)/2147483647);
       tries++;
-      if (!candidate || !puzzle.prove(candidate)) continue;
-      if (tries<300 && ((n===5 && c===5 && candidate.hard) ||
-          (n===9 && c===8 && !candidate.hard))) continue;
-      if (p && tries<505 && candidate.colors.every((v,i)=>p.colors[i]===v) && n===p.n) continue;
+      if (!candidate || !puzzle.prove(candidate,level===3)) continue;
+      if (level===0 && candidate.hard) continue;
+      if (level===1 && (candidate.hard<3 ||
+          candidate.groups.filter(group => group.members.length===1).length>1)) continue;
+      if (level===2 && (candidate.phases<2 || candidate.hard<7)) continue;
+      if (level===3 && candidate.chains<3) continue;
+      if (p && n===p.n && candidate.colors.every((v,i)=>p.colors[i]===v)) continue;
       p = candidate;
       busy = false;
       document.querySelectorAll("main button").forEach(b => b.disabled=false);
@@ -65,6 +87,7 @@ function generate(n,c) {
 }
 
 function reset() {
+  hints = 0;
   state = p.cells.map(()=>0);
   historyStack = [];
   trial = tap = drag = null;
@@ -87,7 +110,14 @@ function render(message, focus) {
     b.classList.toggle("focus",i===focus);
     b.setAttribute("aria-label",locationName(i)+" "+names[p.colors[i]]+" "+["空き","×","猫"][value]);
   }
+  const wasWon = won;
   won = p.cells.every(i => (state[i]===2)===(p.answer[i]===2));
+  if (won && !wasWon) {
+    const label = $("levels").children[levelOf(p.n,p.need.length)]?.textContent || "カスタム";
+    $("found").textContent = p.n+"匹の猫をみんな見つけたよ！";
+    $("result").textContent = label+"　"+p.n+"×"+p.n+"　"+(hints ? "ヒント "+hints+"回" : "ノーヒント！");
+    $("clear").showModal();
+  }
   $("left").textContent = won ? "全員発見！" : "あと "+total+" 匹";
   $("counts").replaceChildren(...remaining.map((v,k)=>{
     const s = document.createElement("span");
@@ -113,14 +143,19 @@ function locationName(i) {
   return (p.row(i)+1)+"行"+(p.col(i)+1)+"列";
 }
 function hint() {
+  hints++;
   const wrong = p.cells.find(i => state[i] && state[i]!==p.answer[i]);
   if (wrong!==undefined) {
     render(locationName(wrong)+"の"+(state[wrong]===1?"×":"猫")+"を外そう。\nこのままでは全員を置けません。",wrong);
     return;
   }
-  const {i,value,source,group,advanced} = puzzle.step(p,state);
+  const {i,value,source,group,advanced,chain,clash} = puzzle.step(p,state);
   let reason;
-  if (source!==undefined) {
+  if (chain) {
+    const where = group ? (group.label==="色" ? names[group.k]+"のエリア" :
+      (group.k+1)+group.label+"目") : locationName(clash)+"の周り";
+    reason = "ここに猫を仮置きして候補を絞ると、"+where+"で矛盾します。";
+  } else if (source!==undefined) {
     const why = p.row(i)===p.row(source) ? "同じ行です" :
       p.col(i)===p.col(source) ? "同じ列です" :
       Math.abs(p.row(i)-p.row(source))===1 && Math.abs(p.col(i)-p.col(source))===1 ?
@@ -247,6 +282,10 @@ function confirmChange(title,action) {
   };
   $("confirm").showModal();
 }
+$("again").onclick = () => {
+  $("clear").close();
+  generate(p.n,p.need.length);
+};
 $("next").onclick = () => confirmChange("同じ設定で新しい問題へ？",()=>generate(p.n,p.need.length));
 $("reset").onclick = () => confirmChange("最初からやり直す？",reset);
 
@@ -260,6 +299,7 @@ function options(id,values,selected,unit,choose) {
   }));
 }
 function settings(n,c) {
+  $("strategy").textContent = strategies[levelOf(n,c)] ?? "カスタム　盤面の大きさと色数を自由に選べます。";
   size=n;
   count=c;
   [...$("levels").children].forEach((b,i)=>{

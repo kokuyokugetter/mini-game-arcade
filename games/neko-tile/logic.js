@@ -83,7 +83,7 @@ const puzzle = (() => {
   }
 
   // 0 unknown, 1 excluded, 2 cat. Each deduction holds in every completion.
-  function step(p, state) {
+  function direct(p, state) {
     const {cells, conflict} = p;
     const cats = cells.filter(i => state[i] === 2);
     for (const i of cats) {
@@ -110,17 +110,49 @@ const puzzle = (() => {
     }
   }
 
-  function prove(p) {
+  // One level of proof by contradiction. Only eliminate a candidate when
+  // placing it forces a conflict or makes a quota impossible.
+  function step(p, state, deep = p.deep) {
+    const move = direct(p,state);
+    if (move || !deep) return move;
+    for (const i of p.cells) {
+      if (state[i]) continue;
+      const test = state.slice();
+      test[i] = 2;
+      for (;;) {
+        const next = direct(p,test);
+        if (!next) break;
+        test[next.i] = next.value;
+      }
+      const cats = p.cells.filter(j => test[j]===2);
+      const clash = cats.find(j => cats.some(k => k!==j && p.conflict[j][k]));
+      const group = p.groups.find(g =>
+        g.members.filter(j => test[j]!==1).length < g.quota ||
+        g.members.filter(j => test[j]===2).length > g.quota);
+      if (group || clash!==undefined) return {i,value:1,chain:true,group,clash};
+    }
+  }
+
+  function prove(p, deep = false) {
     const state = p.cells.map(() => 0);
-    let hard = 0;
+    let hard = 0, phases = 0, chains = 0, advanced = false;
     while (state.includes(0)) {
-      const move = step(p,state);
+      const move = step(p,state,deep);
       if (!move) return;
       state[move.i] = move.value;
-      if (move.advanced) hard++;
+      if (move.advanced) {
+        hard++;
+        if (!advanced) phases++;
+        advanced = true;
+      }
+      if (move.value===2) advanced = false;
+      if (move.chain) chains++;
     }
     p.answer = state;
     p.hard = hard;
+    p.phases = phases;
+    p.chains = chains;
+    p.deep = deep;
     return p;
   }
 

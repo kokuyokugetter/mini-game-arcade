@@ -61,3 +61,24 @@ dialog div button {font-size:13px}
 #start,#yes,form button {width:100%}
 @media(max-height:720px){.rules{padding:5px 0}.bar,section{margin:8px 0}#message{margin-top:10px}}
 @media(prefers-reduced-motion:reduce){.cell svg{animation:none}}
+#levels {display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#levels button {font-size:15px}
+#levels button:last-child[aria-pressed=true] {background:#793999;box-shadow:0 3px #502365}
+#strategy {color:#674a39;font-size:13px;min-height:2.9em}
+#clear {width:min(87%,345px);border:4px solid white;background:linear-gradient(#fff0c4,#fffaf1 65%);box-shadow:0 12px 42px #34170044}
+#clear::backdrop {background:#35201685}
+#clear .medal {justify-content:center;color:#ed9120;gap:13px;font-size:30px}
+.medal svg {width:86px;height:86px;transform:rotate(-7deg)}
+#victory {font-size:36px;margin:0 0 6px;color:#773e20;letter-spacing:.08em}
+#found {font-size:17px}
+#result {text-align:center;color:#76543b;margin:10px 0 20px}
+#again {width:100%;background:#ffda79;border-color:#ffc655;box-shadow:0 3px #e7a63c;min-height:50px;font-size:17px}
+#clear form button {margin-top:8px;font-size:15px}
+@media(prefers-reduced-motion:no-preference){
+  #clear[open] {animation:rise .36s cubic-bezier(.2,.95,.35,1.32)}
+  @keyframes rise {from {opacity:0;transform:translateY(64px) scale(.8)}}
+}
+@media(max-height:640px){
+  #setup {padding:12px 16px}
+  #setup :is(h2,h3,p) {margin:7px 0}
+}
