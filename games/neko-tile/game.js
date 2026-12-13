@@ -3,18 +3,18 @@ const $ = id => document.getElementById(id);
 const board = $("board");
 const paint = ["#ffda32","#26b2ef","#ee5753","#26a592","#626bc0","#ff9612","#a64bb5","#9bcc62","#fa92bb"];
 const names = ["黄","水色","赤","青緑","藍","オレンジ","紫","黄緑","ピンク"];
-const modes = [[5,5],[7,7],[9,8],[9,7]];
-const strategies = [
-  "まずは、1マスだけの色を探そう。",
-  "行・列・色を見比べて、置けない場所を絞ろう。",
-  "序盤から候補が競合。何度も別の行や色に注目しよう。",
-  "猫を仮置きして、その先で矛盾する場所を見抜こう。"
+const modes = [
+  ["かんたん",5,5,"1マスだけの色から始めよう。"],
+  ["ふつう",7,7,"行・列・色を見比べて、置けない場所を絞ろう。"],
+  ["むずかしい",9,8,"2匹の色が1つ。行や色を何度も見直そう。"],
+  ["背理法",9,7,"2匹の色が2つ。仮置きして矛盾を探そう。"],
+  ["激ムズ",9,9,"混合Hall必須。行・列・色に加え、2×2にも最大1匹しか入れないことを使おう。"]
 ];
-const levelOf = (n,c) => modes.findIndex(([rows,colors]) => rows===n && colors===c);
+const labelFor = level => modes[level]?.[0] ?? "カスタム";
 let hints = 0;
 const instructions = "タップで ×　ダブルタップで猫\n空きマスからなぞって ×、× からなぞって消す";
 let p, state, historyStack, trial, won, drag, tap, busy;
-let size = 7, count = 7;
+let selection;
 
 document.querySelectorAll("i").forEach((icon,k) => {
   for (let i=0; i<9; i++) {
@@ -43,24 +43,32 @@ function draw(c, seeds) {
   return deck.splice(Math.floor(Math.random()*deck.length),1)[0];
 }
 
-function generate(n,c) {
-  const level = levelOf(n,c);
+function generate(level,n,c) {
   const g = puzzle.geometry(n);
   busy = true;
   tap = drag = null;
   $("message").textContent = "推理だけで解けるか確認中…";
   document.querySelectorAll("main button").forEach(b => b.disabled=true);
   let tries = 0;
-  const backup = reserves[n-5][n-c];
+  // The 7-colour course requires contradiction. Custom uses direct steps.
+  const backup = level===4 ? hallBoards :
+    level<0 && n===9 && c===7 ? [332,399,519,1252,1354] : reserves[n-5][n-c];
   const offset = Math.floor(Math.random()*backup.length);
   function batch() {
     const end = performance.now()+12;
     do {
-      let seed = level>=2 ? draw(c,backup) : backup[(offset+tries)%backup.length];
-      const candidate = level<2 && tries<500 ? puzzle.build(g,c) :
-        puzzle.build(g,c,()=> (seed=seed*16807%2147483647)/2147483647);
+      let candidate;
+      if (level===4) {
+        const layout = draw("hall",backup);
+        candidate = puzzle.prepare(g,Array.from(layout,Number),Array(n).fill(1));
+      } else {
+        let seed = level>=2 ? draw(c,backup) : backup[(offset+tries)%backup.length];
+        candidate = level<2 && tries<500 ? puzzle.build(g,c) :
+          puzzle.build(g,c,()=> (seed=seed*16807%2147483647)/2147483647);
+      }
       tries++;
-      if (!candidate || !puzzle.prove(candidate,level===3)) continue;
+      if (!candidate || !puzzle.prove(candidate,level===4 ? "hall" : level===3)) continue;
+      if (level===4 && !candidate.mixed) continue;
       if (level===0 && candidate.hard) continue;
       if (level===1 && (candidate.hard<3 ||
           candidate.groups.filter(group => group.members.length===1).length>1)) continue;
@@ -68,6 +76,7 @@ function generate(n,c) {
       if (level===3 && candidate.chains<3) continue;
       if (p && n===p.n && candidate.colors.every((v,i)=>p.colors[i]===v)) continue;
       p = candidate;
+      p.level = level;
       busy = false;
       document.querySelectorAll("main button").forEach(b => b.disabled=false);
       board.style.setProperty("--n",n);
@@ -77,7 +86,7 @@ function generate(n,c) {
         b.style.setProperty("--color",paint[k]);
         return b;
       }));
-      $("size").textContent = n+"×"+n+"・"+c+"色";
+      $("size").textContent = labelFor(level)+"\n"+n+"×"+n+"・"+c+"色";
       reset();
       return;
     } while (performance.now()<end);
@@ -95,6 +104,7 @@ function reset() {
 }
 
 function render(message, focus) {
+  board.querySelectorAll(".frame").forEach(el=>el.remove());
   const remaining = p.need.slice();
   let total = p.n;
   for (const i of p.cells) {
@@ -113,7 +123,7 @@ function render(message, focus) {
   const wasWon = won;
   won = p.cells.every(i => (state[i]===2)===(p.answer[i]===2));
   if (won && !wasWon) {
-    const label = $("levels").children[levelOf(p.n,p.need.length)]?.textContent || "カスタム";
+    const label = labelFor(p.level);
     $("found").textContent = p.n+"匹の猫をみんな見つけたよ！";
     $("result").textContent = label+"　"+p.n+"×"+p.n+"　"+(hints ? "ヒント "+hints+"回" : "ノーヒント！");
     $("clear").showModal();
@@ -142,6 +152,24 @@ function render(message, focus) {
 function locationName(i) {
   return (p.row(i)+1)+"行"+(p.col(i)+1)+"列";
 }
+function explainCover(slots,i,mixed) {
+  function name(slot) {
+    if (slot.label==="枠") return locationName(slot.k)+"からの2×2";
+    return slot.label==="色" ? names[slot.k] : (slot.k+1)+slot.label+"目";
+  }
+  for (const slot of slots) {
+    if (slot.label!=="枠") continue;
+    const frame = document.createElement("span");
+    frame.className="frame";
+    frame.style.gridArea=(p.row(slot.k)+1)+" / "+(p.col(slot.k)+1)+" / span 2 / span 2";
+    board.append(frame);
+  }
+  const overlap = slots.filter(s=>s.free.includes(i)).map(name);
+  $("message").textContent = (mixed?"混合Hall":"Hall")+"　"+locationName(i)+"に×。\n"+
+    slots.map(name).join("・")+"の"+slots.length+"枠で、残り"+slots.length+"匹の全候補を覆えます。"+
+    "各枠に1匹ずつ必要なので、"+overlap.join("と")+"の重なりには置けません。";
+}
+
 function hint() {
   hints++;
   const wrong = p.cells.find(i => state[i] && state[i]!==p.answer[i]);
@@ -149,7 +177,12 @@ function hint() {
     render(locationName(wrong)+"の"+(state[wrong]===1?"×":"猫")+"を外そう。\nこのままでは全員を置けません。",wrong);
     return;
   }
-  const {i,value,source,group,advanced,chain,clash} = puzzle.step(p,state);
+  const {i,value,source,group,advanced,chain,clash,slots,mixed} = puzzle.step(p,state);
+  if (slots) {
+    render("",i);
+    explainCover(slots,i,mixed);
+    return;
+  }
   let reason;
   if (chain) {
     const where = group ? (group.label==="色" ? names[group.k]+"のエリア" :
@@ -284,9 +317,9 @@ function confirmChange(title,action) {
 }
 $("again").onclick = () => {
   $("clear").close();
-  generate(p.n,p.need.length);
+  generate(p.level,p.n,p.need.length);
 };
-$("next").onclick = () => confirmChange("同じ設定で新しい問題へ？",()=>generate(p.n,p.need.length));
+$("next").onclick = () => confirmChange("同じ設定で新しい問題へ？",()=>generate(p.level,p.n,p.need.length));
 $("reset").onclick = () => confirmChange("最初からやり直す？",reset);
 
 function options(id,values,selected,unit,choose) {
@@ -298,24 +331,39 @@ function options(id,values,selected,unit,choose) {
     return b;
   }));
 }
-function settings(n,c) {
-  $("strategy").textContent = strategies[levelOf(n,c)] ?? "カスタム　盤面の大きさと色数を自由に選べます。";
-  size=n;
-  count=c;
+function settings(level,n,c) {
+  selection = [level,n,c];
   [...$("levels").children].forEach((b,i)=>{
-    b.setAttribute("aria-pressed",n===modes[i][0] && c===modes[i][1]);
-    b.onclick=()=>settings(...modes[i]);
+    b.setAttribute("aria-pressed",i===(level<0 ? modes.length : level));
   });
-  options("sizes",[5,6,7,8,9],n,"",v=>settings(v,v));
-  options("palette",[n-2,n-1,n],c,"色",v=>settings(n,v));
-  $("details").textContent=n+"×"+n+"・"+n+"匹。"+(c===n?"各色に1匹ずつ。":(n-c)+"色に2匹、残りは1匹ずつ。");
+  $("strategy").textContent = modes[level]?.[3] ?? "難易度は指定せず、盤面と色数を選びます。";
+  $("custom").hidden = level>=0;
+  if (level<0) {
+    options("sizes",[5,6,7,8,9],n,"",v=>settings(-1,v,Math.max(v-2,Math.min(v,c))));
+    options("palette",[n-2,n-1,n],c,"色",v=>settings(-1,n,v));
+    $("details").textContent=n+"×"+n+"・"+n+"匹。"+(c===n?"各色に1匹ずつ。":(n-c)+"色に2匹、残りは1匹ずつ。");
+  }
 }
+for (const [i,[name,n,c]] of modes.entries()) {
+  const button=document.createElement("button");
+  button.textContent=name;
+  const detail=document.createElement("small");
+  detail.textContent=n+"×"+n+"・"+c+"色";
+  button.append(detail);
+  button.onclick=()=>settings(i,n,c);
+  $("levels").append(button);
+}
+const customButton=document.createElement("button");
+customButton.textContent="カスタム";
+customButton.onclick=()=>settings(-1,selection[1],selection[2]);
+$("levels").append(customButton);
 $("settings").onclick=()=>{
-  settings(p.n,p.need.length);
+  settings(p.level,p.n,p.need.length);
   $("setup").showModal();
 };
 $("start").onclick=()=>{
   $("setup").close();
-  confirmChange("新しい問題を始める？",()=>generate(size,count));
+  confirmChange("新しい問題を始める？",()=>generate(...selection));
 };
-generate(size,count);
+if (location.hash==="#hall") generate(4,9,9);
+else generate(1,7,7);

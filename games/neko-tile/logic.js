@@ -110,9 +110,68 @@ const puzzle = (() => {
     }
   }
 
+  // For one-cat colours only. A cover of all live cells by k capacity-one
+  // slots for k cats must use every slot exactly once. A cat in an overlap
+  // would consume two slots, so every such cell is excluded.
+  function hall(p, state, allowBoxes) {
+    const live = p.cells.filter(i => !state[i]);
+    const remaining = p.n-state.filter(v => v===2).length;
+    const choices = p.cells.map(()=>[]);
+    function add(slot) {
+      const free = slot.members.filter(i=>!state[i]);
+      if (!free.length) return;
+      const entry = {...slot,free};
+      for (const i of free) choices[i].push(entry);
+    }
+    p.groups.forEach(add);
+    if (allowBoxes) {
+      for (const i of p.cells) {
+        if (p.row(i)<p.n-1 && p.col(i)<p.n-1)
+          add({label:"枠",k:i,members:[i,i+1,i+p.n,i+p.n+1]});
+      }
+    }
+    const used = p.cells.map(()=>0);
+    const slots = [];
+    function search(boxes) {
+      const left = remaining-slots.length;
+      const pivot = live.find(i=>!used[i]);
+      if (pivot===undefined) {
+        const i = live.find(i=>used[i]>1);
+        if (left===0 && i!==undefined)
+          return {i,value:1,slots:slots.slice(),mixed:boxes>0};
+        return;
+      }
+      if (!left) return;
+      // Pairwise compatible cells can never share a slot. Their number
+      // is a lower bound on how many more slots are needed.
+      const separate = [];
+      for (const i of live) {
+        if (used[i] || separate.some(j=>p.conflict[i][j])) continue;
+        separate.push(i);
+        if (separate.length>left) return;
+      }
+      for (const slot of choices[pivot]) {
+        const count = boxes+Number(slot.label==="枠");
+        if (count>2) continue;
+        slots.push(slot);
+        for (const i of slot.free) used[i]++;
+        const result = search(count);
+        if (result) return result;
+        for (const i of slot.free) used[i]--;
+        slots.pop();
+      }
+    }
+    return search(0);
+  }
+
+  function hallStep(p,state) {
+    return direct(p,state) || hall(p,state,false) || hall(p,state,true);
+  }
+
   // One level of proof by contradiction. Only eliminate a candidate when
   // placing it forces a conflict or makes a quota impossible.
   function step(p, state, deep = p.deep) {
+    if (deep==="hall") return hallStep(p,state);
     const move = direct(p,state);
     if (move || !deep) return move;
     for (const i of p.cells) {
@@ -135,6 +194,7 @@ const puzzle = (() => {
 
   function prove(p, deep = false) {
     const state = p.cells.map(() => 0);
+    let mixed = 0;
     let hard = 0, phases = 0, chains = 0, advanced = false;
     while (state.includes(0)) {
       const move = step(p,state,deep);
@@ -146,9 +206,11 @@ const puzzle = (() => {
         advanced = true;
       }
       if (move.value===2) advanced = false;
+      if (move.mixed) mixed++;
       if (move.chain) chains++;
     }
     p.answer = state;
+    p.mixed = mixed;
     p.hard = hard;
     p.phases = phases;
     p.chains = chains;

@@ -62,16 +62,19 @@
   <p>タップで×、ダブルタップで猫。猫をもう一度タップすると外せます。×からなぞると消去、空きマスからなぞると×をまとめて付けられます。</p>
   <p>キーボードではマスにフォーカスし、Enter またはスペースで「空き → × → 猫 → 空き」と切り替えます。</p>
   <p>仮置き中の変更には点が付きます。まとめて戻すか、そのまま採用できます。</p>
+  <p>激ムズの「混合Hall」では、行・列・色と2×2の枠を組み合わせます。例えば残り3匹の候補が最大1匹ずつの3枠に収まるなら、2枠の重なりに置くと残り2匹が入りません。そこは×です。</p>
   <p>全問、候補の絞り込みだけで最後まで解けることを出題前に確認しています。</p>
   <form method="dialog"><button>わかった</button></form>
 </dialog>
 <dialog id="setup">
   <h2>新しい問題</h2>
-  <div id="levels"><button>かんたん</button><button>ふつう</button><button>むずかしい</button><button>激ムズ</button></div>
+  <div id="levels"></div>
   <p id="strategy"></p>
-  <h3>盤面の大きさ（縦・横のマス数）</h3><div id="sizes"></div>
-  <h3>色数</h3><div id="palette"></div>
-  <p id="details"></p>
+  <section id="custom" hidden>
+    <h3>一辺のマス数</h3><div id="sizes"></div>
+    <h3>色数</h3><div id="palette"></div>
+    <p id="details"></p>
+  </section>
   <button id="start">この設定で始める</button>
   <form method="dialog"><button>キャンセル</button></form>
 </dialog>
@@ -82,5 +85,6 @@
   <form method="dialog"><button>キャンセル</button></form>
 </dialog>
 <script src="logic.js"></script>
+<script src="hall-boards.js"></script>
 <script src="game.js"></script>
 </html>
