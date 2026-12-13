@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ねこかくれんぼ</title>
+<link rel="stylesheet" href="style.css">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="cat" viewBox="0 0 48 48">
+      <g stroke="#432f2b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+        <path fill="#fffaf0" d="M5 23 Q4 12 7 5 Q9 3 18 11 Q24 9 30 11 Q39 3 41 5 Q44 12 43 23 C51 49 -3 49 5 23Z"/>
+        <path fill="#ffad42" stroke="none" d="M6.4 22Q6 12 8 6L18 13Q23 12 25 12Q19 23 6.4 22M32 12L40 6Q42 13 42 19Q34 18 32 12"/>
+        <path d="M16 23v3m16-3v3M24 30q-2 4-5 1m5-1q2 4 5 1M4 27l6 1m-6 5 6-2m28-3 6-1m-6 4 6 2" fill="none"/>
+        <path d="M23 28h2l-1 1z"/>
+      </g>
+    </symbol>
+    <symbol id="bulb" viewBox="0 0 24 24">
+      <path d="M9 17C9 14 5 13 5 9a7 7 0 0 1 14 0c0 4-4 5-4 8zM10 21h4" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+<main>
+  <header>
+    <a href="../../" aria-label="ゲーム一覧">←</a>
+    <h1><svg><use href="#cat"/></svg>ねこかくれんぼ</h1>
+    <button id="help" aria-label="遊び方">?</button>
+  </header>
+  <div class="bar">
+    <button id="settings"><span id="size"></span> ⌄</button>
+    <strong id="left"></strong>
+    <button id="next">新しい問題</button>
+  </div>
+  <div class="rules">
+    <span><i></i>色ごとに<br>指定の数</span>
+    <span><i></i>各行・列に<br>1匹ずつ</span>
+    <span><i></i>ななめも<br>隣接禁止</span>
+  </div>
+  <section>
+    <div id="board" aria-label="パズル盤"></div>
+    <div id="counts"></div>
+  </section>
+  <div class="tools">
+    <button id="undo">↶ 戻す</button>
+    <button id="hint"><svg><use href="#bulb"/></svg>ヒント</button>
+    <button id="trial" aria-pressed="false">仮置き</button>
+  </div>
+  <div id="choices" hidden><button id="cancel">仮置きを全部戻す</button><button id="keep">採用する</button></div>
+  <div id="message" role="status"></div>
+  <button id="reset">最初からやり直す</button>
+</main>
+<dialog id="info">
+  <h2>ねこの見つけ方</h2>
+  <p>各行・各列に1匹ずつ。猫同士は斜めにも隣り合えません。盤面の下の数字はその色にあと何匹いるかを表します。</p>
+  <p>タップで×、ダブルタップで猫。猫をもう一度タップすると外せます。×からなぞると消去、空きマスからなぞると×をまとめて付けられます。</p>
+  <p>仮置き中の変更には点が付きます。まとめて戻すか、そのまま採用できます。</p>
+  <p>全問、候補の絞り込みだけで最後まで解けることを出題前に確認しています。</p>
+  <form method="dialog"><button>わかった</button></form>
+</dialog>
+<dialog id="setup">
+  <h2>新しい問題</h2>
+  <div id="levels"><button>かんたん</button><button>ふつう</button><button>むずかしい</button></div>
+  <h3>盤面の大きさ（縦・横のマス数）</h3><div id="sizes"></div>
+  <h3>色数</h3><div id="palette"></div>
+  <p id="details"></p>
+  <button id="start">この設定で始める</button>
+  <form method="dialog"><button>キャンセル</button></form>
+</dialog>
+<dialog id="confirm">
+  <h2 id="question"></h2>
+  <p>今の書き込みは消えます。</p>
+  <button id="yes">進む</button>
+  <form method="dialog"><button>キャンセル</button></form>
+</dialog>
+<script src="logic.js"></script>
+<script src="game.js"></script>
+</html>

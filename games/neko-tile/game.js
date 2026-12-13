@@ -1,0 +1,280 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const board = $("board");
+const paint = ["#ffda32","#26b2ef","#ee5753","#26a592","#626bc0","#ff9612","#a64bb5","#9bcc62","#fa92bb"];
+const names = ["黄","水色","赤","青緑","藍","オレンジ","紫","黄緑","ピンク"];
+const modes = [[5,5],[7,7],[9,8]];
+const instructions = "タップで ×　ダブルタップで猫\n空きマスからなぞって ×、× からなぞって消す";
+let p, state, historyStack, trial, won, drag, tap, busy;
+let size = 7, count = 7;
+
+document.querySelectorAll("i").forEach((icon,k) => {
+  for (let i=0; i<9; i++) {
+    const b = document.createElement("b");
+    if (i===4 || (k===0 && [0,1,3].includes(i))) b.className="on";
+    else if (k===2 || (k===1 && [1,3,5,7].includes(i))) b.className="off";
+    icon.append(b);
+  }
+});
+
+// Pretested seeds indexed by size and number of two-cat regions.
+const reserves = [
+  [[1,3,5,9,10],[1,12,20,23,24],[12,23,24,25,35]],
+  [[2,8,16,20,22],[2,16,20,24,49],[24,54,108,155,175]],
+  [[11,18,31,35,37],[11,31,39,45,59],[31,90,92,100,121]],
+  [[34,39,89,92,93],[34,39,89,106,137],[89,152,272,287,291]],
+  [[4,12,93,136,137],[93,136,152,191,207],[332,399,519,1252,1354]],
+];
+function generate(n,c) {
+  const g = puzzle.geometry(n);
+  busy = true;
+  tap = drag = null;
+  $("message").textContent = "推理だけで解けるか確認中…";
+  document.querySelectorAll("main button").forEach(b => b.disabled=true);
+  let tries = 0;
+  const backup = reserves[n-5][n-c];
+  const offset = Math.floor(Math.random()*backup.length);
+  function batch() {
+    const end = performance.now()+12;
+    do {
+      let seed = backup[(offset+tries)%backup.length];
+      const candidate = tries<500 ? puzzle.build(g,c) :
+        puzzle.build(g,c,()=> (seed=seed*16807%2147483647)/2147483647);
+      tries++;
+      if (!candidate || !puzzle.prove(candidate)) continue;
+      if (tries<300 && ((n===5 && c===5 && candidate.hard) ||
+          (n===9 && c===8 && !candidate.hard))) continue;
+      if (p && tries<505 && candidate.colors.every((v,i)=>p.colors[i]===v) && n===p.n) continue;
+      p = candidate;
+      busy = false;
+      document.querySelectorAll("main button").forEach(b => b.disabled=false);
+      board.style.setProperty("--n",n);
+      board.replaceChildren(...p.colors.map(k => {
+        const b = document.createElement("button");
+        b.className="cell";
+        b.style.setProperty("--color",paint[k]);
+        return b;
+      }));
+      $("size").textContent = n+"×"+n+"・"+c+"色";
+      reset();
+      return;
+    } while (performance.now()<end);
+    setTimeout(batch,0);
+  }
+  batch();
+}
+
+function reset() {
+  state = p.cells.map(()=>0);
+  historyStack = [];
+  trial = tap = drag = null;
+  render();
+}
+
+function render(message, focus) {
+  const remaining = p.need.slice();
+  let total = p.n;
+  for (const i of p.cells) {
+    const b = board.children[i];
+    const value = state[i];
+    if (value===2) {
+      remaining[p.colors[i]]--;
+      total--;
+      if (!b.firstChild) b.innerHTML='<svg aria-hidden="true"><use href="#cat"/></svg>';
+    } else b.replaceChildren();
+    b.classList.toggle("cross",value===1);
+    b.classList.toggle("dot",!!trial && trial.base[i]!==value);
+    b.classList.toggle("focus",i===focus);
+    b.setAttribute("aria-label",locationName(i)+" "+names[p.colors[i]]+" "+["空き","×","猫"][value]);
+  }
+  won = p.cells.every(i => (state[i]===2)===(p.answer[i]===2));
+  $("left").textContent = won ? "全員発見！" : "あと "+total+" 匹";
+  $("counts").replaceChildren(...remaining.map((v,k)=>{
+    const s = document.createElement("span");
+    const tile = document.createElement("b");
+    tile.style.setProperty("--color",paint[k]);
+    s.append(tile,v===0?"✓":String(v));
+    s.setAttribute("aria-label",names[k]+" 残り"+v+"匹");
+    return s;
+  }));
+  $("undo").disabled = historyStack.length===(trial?.depth??0);
+  $("choices").hidden = !trial;
+  $("trial").setAttribute("aria-pressed",!!trial);
+  $("trial").disabled = won || !!trial;
+  $("hint").disabled = won;
+  const invalid = p.cells.some(i => state[i]===2 &&
+    (remaining[p.colors[i]]<0 || p.cells.some(j => j!==i && state[j]===2 && p.conflict[i][j])));
+  $("message").textContent = won ? "おみごと！ "+p.n+"匹みんな見つけたよ！" :
+    message || (invalid ? "猫の位置がルールに合いません。行・列・色・隣接を確認しよう。" :
+    trial ? "仮置き中　点の付いたマスが変更箇所です" : instructions);
+}
+
+function locationName(i) {
+  return (p.row(i)+1)+"行"+(p.col(i)+1)+"列";
+}
+function hint() {
+  const wrong = p.cells.find(i => state[i] && state[i]!==p.answer[i]);
+  if (wrong!==undefined) {
+    render(locationName(wrong)+"の"+(state[wrong]===1?"×":"猫")+"を外そう。\nこのままでは全員を置けません。",wrong);
+    return;
+  }
+  const {i,value,source,group,advanced} = puzzle.step(p,state);
+  let reason;
+  if (source!==undefined) {
+    const why = p.row(i)===p.row(source) ? "同じ行です" :
+      p.col(i)===p.col(source) ? "同じ列です" :
+      Math.abs(p.row(i)-p.row(source))===1 && Math.abs(p.col(i)-p.col(source))===1 ?
+        "斜めに隣り合います" : "同じ色で、置けるのは1匹です";
+    reason = locationName(source)+"の猫と"+why+"。";
+  }
+  else {
+    const label = group.label==="色" ? names[group.k]+"のエリア" : (group.k+1)+group.label+"目";
+    reason = advanced ? "ここに猫を置くと、"+label+"に必要な場所が足りません。" :
+      label+(value===2?"で残りの候補がすべて必要です。":"はもう必要な数がそろっています。");
+  }
+  render(locationName(i)+"に"+(value===2?"猫を置こう":"×を付けよう")+"。\n"+reason,i);
+}
+
+function save() {
+  historyStack.push(state.slice());
+  if (historyStack.length>(trial?.depth??0)+300) historyStack.splice(trial?.depth??0,1);
+}
+function single(i) {
+  if (won || busy) return;
+  const now = performance.now();
+  if (tap && tap.i===i && now-tap.time<360) {
+    state[i] = 2;
+    tap = null;
+  } else {
+    save();
+    state[i] = state[i]===0 ? 1 : 0;
+    tap = {i,time:now};
+  }
+  render();
+}
+
+// Keep the original stroke mode even when the finger reverses course.
+function hit(x,y) {
+  const r = board.getBoundingClientRect();
+  const c = Math.floor((x-r.left)/r.width*p.n);
+  const row = Math.floor((y-r.top)/r.height*p.n);
+  return c<0 || row<0 || c>=p.n || row>=p.n ? -1 : row*p.n+c;
+}
+board.onpointerdown = e => {
+  if (busy || won || drag || e.button!==0 || !e.isPrimary) return;
+  e.preventDefault();
+  const i = hit(e.clientX,e.clientY);
+  if (i<0) return;
+  board.setPointerCapture(e.pointerId);
+  drag = {id:e.pointerId,i,x:e.clientX,y:e.clientY,value:state[i]===1?0:1};
+};
+function stroke(e) {
+  if (drag?.id!==e.pointerId) return;
+  const d = drag;
+  const x = e.clientX, y = e.clientY;
+  const steps = Math.max(1,Math.ceil(Math.hypot(x-d.x,y-d.y)/6));
+  let changed = false;
+  for (let k=0; k<=steps; k++) {
+    const i = hit(d.x+(x-d.x)*k/steps,d.y+(y-d.y)*k/steps);
+    if (i<0) continue;
+    if (!d.moving && i!==d.i) {
+      d.moving = true;
+      tap = null;
+      save();
+      if (state[d.i]!==2) state[d.i]=d.value;
+      changed=true;
+    }
+    if (d.moving && state[i]!==2 && state[i]!==d.value) {
+      state[i]=d.value;
+      changed=true;
+    }
+  }
+  d.x=x;
+  d.y=y;
+  if (changed) render();
+}
+board.onpointermove = stroke;
+board.onpointerup = e => {
+  if (drag?.id!==e.pointerId) return;
+  stroke(e);
+  if (!drag.moving && hit(e.clientX,e.clientY)===drag.i) single(drag.i);
+  drag=null;
+};
+board.onlostpointercapture = board.onpointercancel = e => {
+  if (drag?.id===e.pointerId) drag=null;
+};
+board.oncontextmenu = e => e.preventDefault();
+board.onclick = e => {
+  const i = Array.prototype.indexOf.call(board.children,e.target);
+  if (e.detail===0 && i>=0 && !e.pointerType && !busy && !won) {
+    tap=null;
+    save();
+    state[i]=(state[i]+1)%3;
+    render();
+  }
+};
+document.addEventListener("pointerdown",e=>{
+  if (!board.contains(e.target)) tap=null;
+  if (drag && e.pointerId!==drag.id) drag=null;
+},true);
+$("undo").onclick = () => {
+  state = historyStack.pop();
+  render();
+};
+$("hint").onclick = hint;
+$("trial").onclick = () => {
+  trial={base:state.slice(),depth:historyStack.length};
+  render();
+};
+$("cancel").onclick = () => {
+  state=trial.base;
+  historyStack.length=trial.depth;
+  trial=null;
+  render();
+};
+$("keep").onclick = () => {
+  trial=null;
+  render();
+};
+$("help").onclick = () => $("info").showModal();
+function confirmChange(title,action) {
+  if (won || !state.some(Boolean)) return action();
+  $("question").textContent=title;
+  $("yes").onclick=()=>{
+    $("confirm").close();
+    action();
+  };
+  $("confirm").showModal();
+}
+$("next").onclick = () => confirmChange("同じ設定で新しい問題へ？",()=>generate(p.n,p.need.length));
+$("reset").onclick = () => confirmChange("最初からやり直す？",reset);
+
+function options(id,values,selected,unit,choose) {
+  $(id).replaceChildren(...values.map(v=>{
+    const b=document.createElement("button");
+    b.textContent=v+unit;
+    b.setAttribute("aria-pressed",v===selected);
+    b.onclick=()=>choose(v);
+    return b;
+  }));
+}
+function settings(n,c) {
+  size=n;
+  count=c;
+  [...$("levels").children].forEach((b,i)=>{
+    b.setAttribute("aria-pressed",n===modes[i][0] && c===modes[i][1]);
+    b.onclick=()=>settings(...modes[i]);
+  });
+  options("sizes",[5,6,7,8,9],n,"",v=>settings(v,v));
+  options("palette",[n-2,n-1,n],c,"色",v=>settings(n,v));
+  $("details").textContent=n+"×"+n+"・"+n+"匹。"+(c===n?"各色に1匹ずつ。":(n-c)+"色に2匹、残りは1匹ずつ。");
+}
+$("settings").onclick=()=>{
+  settings(p.n,p.need.length);
+  $("setup").showModal();
+};
+$("start").onclick=()=>{
+  $("setup").close();
+  confirmChange("新しい問題を始める？",()=>generate(size,count));
+};
+generate(size,count);

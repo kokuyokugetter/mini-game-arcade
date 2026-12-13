@@ -1,0 +1,63 @@
+* {box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+body {
+  margin:0;min-height:100svh;background:linear-gradient(#fffbf4,#f4e9db);
+  font:700 15px/1.45 ui-rounded,"Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;
+  color:#43342d;text-align:center;
+}
+main {width:min(94%,510px,64svh);min-width:min(94%,340px);margin:auto;padding:max(10px,env(safe-area-inset-top)) 0 max(16px,env(safe-area-inset-bottom))}
+button,a {
+  font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  min-height:43px;border:1px solid #e6d6c7;border-radius:15px;background:white;
+  box-shadow:0 3px 0 #e9dacb,0 5px 12px #79451f0a;padding:0 10px;text-decoration:none;
+}
+button:active,a:active {transform:translateY(2px);box-shadow:none}
+button:disabled {opacity:.45}
+header,.bar,.rules,.tools,#counts,#choices:not([hidden]),dialog div,h1,.rules span {display:flex;align-items:center;justify-content:space-between;gap:6px}
+header :is(a,button) {width:43px;border-radius:50%;font-size:22px}
+h1 {font-size:clamp(19px,5.5vw,26px);margin:0;letter-spacing:.035em}
+svg {width:1.65em;height:1.65em}
+.bar {margin:13px 0;font-size:clamp(12px,3.5vw,15px)}
+.bar button {border-radius:24px;min-height:39px}
+#left {font-size:1.2em}
+.rules {padding:9px 0;background:#fffaf3;border:1px solid #eadccc;border-radius:17px;font-size:clamp(11px,3vw,14px);line-height:1.3}
+.rules span {flex:1;justify-content:center;text-align:left}
+.rules span+span {border-left:1px solid #ebdccf}
+i {display:grid;grid-template-columns:repeat(3,1fr);gap:2px;width:clamp(26px,8vw,36px);aspect-ratio:1}
+i b {background:#ecdfd2;border-radius:2px;position:relative}
+i b.on {background:#ffab29}
+i b.off:before,i b.off:after,.cell.cross:before,.cell.cross:after {
+  content:"";position:absolute;top:46%;left:24%;width:52%;height:8%;border-radius:8px;background:#39282a;transform:rotate(45deg);
+}
+i b.off:after,.cell.cross:after {transform:rotate(-45deg)}
+i b.off:before,i b.off:after {width:80%;left:10%;height:14%}
+section {background:white;border:1px solid #eadccf;padding:clamp(8px,2.6vw,14px);margin:11px 0 12px;border-radius:22px;box-shadow:0 6px 16px #65432212}
+#board {display:grid;grid-template-columns:repeat(var(--n),1fr);gap:3px;touch-action:none;aspect-ratio:1}
+.cell {
+  min-height:0;position:relative;border:none;border-radius:16%;padding:0;
+  background:var(--color);box-shadow:inset 0 -3px #45280b25;touch-action:none;
+}
+.cell:active {transform:none}
+.cell.cross:before,.cell.cross:after {box-shadow:0 0 0 1px #ffffff90}
+.cell svg {position:absolute;width:88%;height:88%;pointer-events:none;animation:pop .2s ease-out}
+@keyframes pop {50%{transform:scale(1.13)}}
+.cell.focus {outline:3px solid #402719;outline-offset:-3px;z-index:1}
+.cell.dot {background-image:radial-gradient(circle at 84% 15%,white 5%,#382620 6% 9%,transparent 10%)}
+#counts {margin-top:10px;gap:3px}
+#counts span {flex:1;display:flex;align-items:center;justify-content:center;gap:3px;font-size:14px}
+#counts b {width:clamp(13px,4vw,20px);aspect-ratio:1;background:var(--color);border-radius:28%;box-shadow:inset 0 -2px #45280b25}
+.tools button,#choices button,dialog div button {flex:1;padding:0 3px}
+#hint,#start,#yes {background:#ffda79;border-color:#ffc655;box-shadow:0 3px #e7a63c}
+#hint svg {width:21px}
+[aria-pressed=true],#next {background:#493932;color:white;border-color:#493932;box-shadow:0 3px #2c1c17}
+#choices {margin-top:12px}
+#message {font-size:14px;margin:15px 0 4px;white-space:pre-line}
+#reset,form button {background:none;box-shadow:none;border:none;color:#765e50;font-size:13px}
+dialog {width:min(92%,410px);border:none;color:inherit;border-radius:24px;padding:22px;background:#fffaf4}
+dialog::backdrop {background:#35201670}
+h2 {margin:0 0 16px}
+h3,p {text-align:left;font-size:14px}
+dialog div button {font-size:13px}
+#start,#yes,form button {width:100%}
+@media(max-height:720px){.rules{padding:5px 0}.bar,section{margin:8px 0}#message{margin-top:10px}}
+@media(prefers-reduced-motion:reduce){.cell svg{animation:none}}
