@@ -233,6 +233,7 @@ $("cancel").onclick = () => {
   render();
 };
 $("keep").onclick = () => {
+  historyStack = historyStack.slice(-300);
   trial=null;
   render();
 };
