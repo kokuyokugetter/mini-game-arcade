@@ -11,7 +11,8 @@ const modes = [
   ["激ムズ",9,9,"混合Hall必須。行・列・色に加え、2×2にも最大1匹しか入れないことを使おう。"]
 ];
 const labelFor = level => modes[level]?.[0] ?? "カスタム";
-let hints = 0;
+const maxLives = 3;
+let hints = 0, lives = maxLives;
 const instructions = "タップで ×　ダブルタップで猫\n空きマスからなぞって ×、× からなぞって消す";
 let p, state, historyStack, trial, won, drag, tap, busy;
 let selection;
@@ -96,6 +97,7 @@ function generate(level,n,c) {
 }
 
 function reset() {
+  lives = maxLives;
   hints = 0;
   state = p.cells.map(()=>0);
   historyStack = [];
@@ -104,6 +106,10 @@ function reset() {
 }
 
 function render(message, focus) {
+  $("hearts").textContent = "♥".repeat(lives)+"♡".repeat(maxLives-lives);
+  $("hearts").setAttribute("aria-label","残り"+lives+"つ");
+  $("health").classList.remove("hit");
+  board.classList.remove("shake");
   board.querySelectorAll(".frame").forEach(el=>el.remove());
   const remaining = p.need.slice();
   let total = p.n;
@@ -115,13 +121,14 @@ function render(message, focus) {
       total--;
       if (!b.firstChild) b.innerHTML='<svg aria-hidden="true"><use href="#cat"/></svg>';
     } else b.replaceChildren();
+    b.classList.remove("miss");
     b.classList.toggle("cross",value===1);
     b.classList.toggle("dot",!!trial && trial.base[i]!==value);
     b.classList.toggle("focus",i===focus);
     b.setAttribute("aria-label",locationName(i)+" "+names[p.colors[i]]+" "+["空き","×","猫"][value]);
   }
   const wasWon = won;
-  won = p.cells.every(i => (state[i]===2)===(p.answer[i]===2));
+  won = !trial && p.cells.every(i => (state[i]===2)===(p.answer[i]===2));
   if (won && !wasWon) {
     const label = labelFor(p.level);
     $("found").textContent = p.n+"匹の猫をみんな見つけたよ！";
@@ -137,16 +144,16 @@ function render(message, focus) {
     s.setAttribute("aria-label",names[k]+" 残り"+v+"匹");
     return s;
   }));
-  $("undo").disabled = historyStack.length===(trial?.depth??0);
+  $("undo").disabled = !lives || historyStack.length===(trial?.depth??0);
   $("choices").hidden = !trial;
   $("trial").setAttribute("aria-pressed",!!trial);
-  $("trial").disabled = won || !!trial;
-  $("hint").disabled = won;
+  $("trial").disabled = !lives || won || !!trial;
+  $("hint").disabled = !lives || won;
   const invalid = p.cells.some(i => state[i]===2 &&
     (remaining[p.colors[i]]<0 || p.cells.some(j => j!==i && state[j]===2 && p.conflict[i][j])));
   $("message").textContent = won ? "おみごと！ "+p.n+"匹みんな見つけたよ！" :
     message || (invalid ? "猫の位置がルールに合いません。行・列・色・隣接を確認しよう。" :
-    trial ? "仮置き中　点の付いたマスが変更箇所です" : instructions);
+    trial ? "仮置き中　「採用する」で猫の位置を判定します" : instructions);
 }
 
 function locationName(i) {
@@ -207,12 +214,49 @@ function save() {
   historyStack.push(state.slice());
   if (historyStack.length>(trial?.depth??0)+300) historyStack.splice(trial?.depth??0,1);
 }
+function miss(i, fromTrial = false) {
+  lives--;
+  tap = null;
+  const reason = locationName(i)+"に猫はいません。";
+  render(reason+" ライフ −1"+(fromTrial ? "\n仮置き前に戻しました。" : ""));
+  // Restart the animation even for a repeated miss on the same square.
+  void board.offsetWidth;
+  board.children[i].classList.add("miss");
+  board.classList.add("shake");
+  $("health").classList.add("hit");
+  if (!lives) {
+    $("lastMiss").textContent = reason+" ライフ3つで再挑戦できます。";
+    $("lost").showModal();
+  }
+}
+
+function autoCross(i) {
+  if (!$("auto").checked) return;
+  for (const j of p.cells) {
+    const dx = Math.abs(p.col(i)-p.col(j));
+    const dy = Math.abs(p.row(i)-p.row(j));
+    if (!state[j] && (!dx || !dy || (dx===1 && dy===1))) state[j]=1;
+  }
+}
+
+// A double tap shares the snapshot taken on its first tap.
+function placeCat(i) {
+  tap = null;
+  if (!trial && p.answer[i]!==2) {
+    state = historyStack.pop();
+    miss(i);
+    return;
+  }
+  state[i]=2;
+  if (!trial) autoCross(i);
+  render();
+}
+
 function single(i) {
-  if (won || busy) return;
+  if (won || busy || !lives) return;
   const now = performance.now();
   if (tap && tap.i===i && now-tap.time<360) {
-    state[i] = 2;
-    tap = null;
+    return placeCat(i);
   } else {
     save();
     state[i] = state[i]===0 ? 1 : 0;
@@ -229,7 +273,7 @@ function hit(x,y) {
   return c<0 || row<0 || c>=p.n || row>=p.n ? -1 : row*p.n+c;
 }
 board.onpointerdown = e => {
-  if (busy || won || drag || e.button!==0 || !e.isPrimary) return;
+  if (busy || won || !lives || drag || e.button!==0 || !e.isPrimary) return;
   e.preventDefault();
   const i = hit(e.clientX,e.clientY);
   if (i<0) return;
@@ -272,15 +316,27 @@ board.onlostpointercapture = board.onpointercancel = e => {
   if (drag?.id===e.pointerId) drag=null;
 };
 board.oncontextmenu = e => e.preventDefault();
+board.onkeydown = e => {
+  if (e.key!=="Backspace" && e.key!=="Delete") return;
+  e.preventDefault();
+  const i = Array.prototype.indexOf.call(board.children,e.target);
+  if (busy || won || !lives || !state[i]) return;
+  tap=null;
+  save();
+  state[i]=0;
+  render();
+};
 board.onclick = e => {
   const i = Array.prototype.indexOf.call(board.children,e.target);
-  if (e.detail===0 && i>=0 && !e.pointerType && !busy && !won) {
+  if (e.detail===0 && i>=0 && !e.pointerType && !busy && !won && lives) {
     tap=null;
     save();
-    state[i]=(state[i]+1)%3;
+    if (state[i]===1) return placeCat(i);
+    state[i]=state[i]===2 ? 0 : 1;
     render();
   }
 };
+document.addEventListener("keydown",()=>{ tap=null; drag=null; },true);
 document.addEventListener("pointerdown",e=>{
   if (!board.contains(e.target)) tap=null;
   if (drag && e.pointerId!==drag.id) drag=null;
@@ -301,13 +357,26 @@ $("cancel").onclick = () => {
   render();
 };
 $("keep").onclick = () => {
-  historyStack = historyStack.slice(-300);
+  const proposed = state;
+  const {base,depth} = trial;
+  const wrong = p.cells.find(i=>proposed[i]===2 && p.answer[i]!==2);
+  // Never expose unchecked trial snapshots through Undo after adoption.
+  state=base;
+  historyStack.length=depth;
   trial=null;
+  if (wrong!==undefined) return miss(wrong,true);
+  if (p.cells.some(i=>proposed[i]!==base[i])) {
+    save();
+    state=proposed;
+    for (const i of p.cells) {
+      if (state[i]===2 && base[i]!==2) autoCross(i);
+    }
+  }
   render();
 };
 $("help").onclick = () => $("info").showModal();
 function confirmChange(title,action) {
-  if (won || !state.some(Boolean)) return action();
+  if (!lives || won || !state.some(Boolean)) return action();
   $("question").textContent=title;
   $("yes").onclick=()=>{
     $("confirm").close();
@@ -315,6 +384,14 @@ function confirmChange(title,action) {
   };
   $("confirm").showModal();
 }
+$("retry").onclick = () => {
+  $("lost").close();
+  reset();
+};
+$("another").onclick = () => {
+  $("lost").close();
+  generate(p.level,p.n,p.need.length);
+};
 $("again").onclick = () => {
   $("clear").close();
   generate(p.level,p.n,p.need.length);

@@ -35,6 +35,10 @@
     <span><i></i>各行・列に<br>1匹ずつ</span>
     <span><i></i>ななめも<br>隣接禁止</span>
   </div>
+  <div class="options">
+    <div id="health">ライフ <span id="hearts" role="img"></span></div>
+    <label><input id="auto" type="checkbox">縦・横・周囲に自動×</label>
+  </div>
   <section>
     <div id="board" aria-label="パズル盤"></div>
     <div id="counts"></div>
@@ -48,6 +52,13 @@
   <div id="message" role="status"></div>
   <button id="reset">最初からやり直す</button>
 </main>
+<dialog id="lost" aria-labelledby="over">
+  <div class="emptyHearts" aria-hidden="true">♡ ♡ ♡</div>
+  <h2 id="over">ライフがなくなった！</h2>
+  <p id="lastMiss"></p>
+  <button id="retry">同じ問題に再挑戦</button>
+  <button id="another">新しい問題へ</button>
+</dialog>
 <dialog id="clear" aria-labelledby="victory">
   <div class="medal" aria-hidden="true">✦<svg><use href="#cat"/></svg>✦</div>
   <h2 id="victory">クリア！</h2>
@@ -60,8 +71,10 @@
   <h2>ねこの見つけ方</h2>
   <p>各行・各列に1匹ずつ。猫同士は斜めにも隣り合えません。盤面の下の数字はその色にあと何匹いるかを表します。</p>
   <p>タップで×、ダブルタップで猫。猫をもう一度タップすると外せます。×からなぞると消去、空きマスからなぞると×をまとめて付けられます。</p>
-  <p>キーボードではマスにフォーカスし、Enter またはスペースで「空き → × → 猫 → 空き」と切り替えます。</p>
-  <p>仮置き中の変更には点が付きます。まとめて戻すか、そのまま採用できます。</p>
+  <p>ライフは3つ。猫の場所を間違えると1つ減り、0になるとゲームオーバーです。×は自由に書き直せます。「戻す」でライフは回復しません。</p>
+  <p>自動×をオンにすると、次に見つけた猫と同じ行・列、周囲8マスの空きマスに×が付きます。</p>
+  <p>キーボードではマスにフォーカスし、Enter またはスペースで「空き → × → 猫 → 空き」と切り替えます。Backspace で消去できます。</p>
+  <p>仮置き中の変更には点が付きます。採用時に猫の位置を判定します。間違いがあればライフが1つ減り、仮置き前に戻ります。</p>
   <p>激ムズの「混合Hall」では、行・列・色と2×2の枠を組み合わせます。例えば残り3匹の候補が最大1匹ずつの3枠に収まるなら、2枠の重なりに置くと残り2匹が入りません。そこは×です。</p>
   <p>全問、候補の絞り込みだけで最後まで解けることを出題前に確認しています。</p>
   <form method="dialog"><button>わかった</button></form>
