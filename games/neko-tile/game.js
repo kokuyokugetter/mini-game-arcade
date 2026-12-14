@@ -44,7 +44,29 @@ function draw(c, seeds) {
   return deck.splice(Math.floor(Math.random()*deck.length),1)[0];
 }
 
+// Sample a monotonic clock so delayed callbacks cannot lose seconds.
+let timerId = null, startedAt = 0, elapsed = 0;
+function startTimer() {
+  if (timerId!==null) return;
+  startedAt = performance.now();
+  function tick() {
+    const ms = elapsed + (performance.now()-startedAt);
+    $("timer").textContent = Math.floor(ms/1000)+"秒";
+    timerId = setTimeout(tick,Math.ceil(1000-ms%1000));
+  }
+  timerId = setTimeout(tick,Math.ceil(1000-elapsed%1000));
+}
+
+function stopTimer() {
+  if (timerId===null) return;
+  clearTimeout(timerId);
+  timerId = null;
+  elapsed += performance.now()-startedAt;
+  $("timer").textContent = (elapsed/1000).toFixed(1)+"秒";
+}
+
 function generate(level,n,c) {
+  stopTimer();
   const g = puzzle.geometry(n);
   busy = true;
   tap = drag = null;
@@ -97,6 +119,10 @@ function generate(level,n,c) {
 }
 
 function reset() {
+  stopTimer();
+  elapsed = 0;
+  $("finishTime").textContent = "";
+  $("timer").textContent = "0秒";
   lives = maxLives;
   hints = 0;
   state = p.cells.map(()=>0);
@@ -130,6 +156,8 @@ function render(message, focus) {
   const wasWon = won;
   won = !trial && p.cells.every(i => (state[i]===2)===(p.answer[i]===2));
   if (won && !wasWon) {
+    stopTimer();
+    $("finishTime").textContent = $("timer").textContent;
     const label = labelFor(p.level);
     $("found").textContent = p.n+"匹の猫をみんな見つけたよ！";
     $("result").textContent = label+"　"+p.n+"×"+p.n+"　"+(hints ? "ヒント "+hints+"回" : "ノーヒント！");
@@ -178,6 +206,7 @@ function explainCover(slots,i,mixed) {
 }
 
 function hint() {
+  startTimer();
   hints++;
   const wrong = p.cells.find(i => state[i] && state[i]!==p.answer[i]);
   if (wrong!==undefined) {
@@ -211,6 +240,7 @@ function hint() {
 }
 
 function save() {
+  startTimer();
   historyStack.push(state.slice());
   if (historyStack.length>(trial?.depth??0)+300) historyStack.splice(trial?.depth??0,1);
 }
@@ -225,6 +255,7 @@ function miss(i, fromTrial = false) {
   board.classList.add("shake");
   $("health").classList.add("hit");
   if (!lives) {
+    stopTimer();
     $("lastMiss").textContent = reason+" ライフ3つで再挑戦できます。";
     $("lost").showModal();
   }
@@ -342,6 +373,7 @@ document.addEventListener("pointerdown",e=>{
   if (drag && e.pointerId!==drag.id) drag=null;
 },true);
 $("undo").onclick = () => {
+  if (won) startTimer();
   state = historyStack.pop();
   render();
 };

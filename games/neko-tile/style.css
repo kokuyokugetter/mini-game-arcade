@@ -124,3 +124,16 @@ dialog div button {font-size:13px}
   @keyframes shake {20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
   @keyframes pulse {35%{transform:scale(1.12)}}
 }
+.progress {display:grid;justify-items:center;line-height:1.3}
+#timer,.timeScore {font-variant-numeric:tabular-nums}
+#timer {display:flex;align-items:center;gap:5px;color:#695449;font-size:14px;white-space:nowrap}
+#timer::before {
+  content:"";width:10px;height:10px;border:1.5px solid;border-radius:50%;
+  background:linear-gradient(currentColor,currentColor) 50% 25%/1.5px 4px no-repeat,
+    linear-gradient(currentColor,currentColor) 75% 56%/3px 1.5px no-repeat;
+}
+#clear .timeScore {
+  justify-content:center;gap:12px;margin-top:14px;padding:6px;
+  background:#fff;border:1px solid #eddbbf;border-radius:14px;color:#704324;font-size:14px;
+}
+#finishTime {font-size:24px}
