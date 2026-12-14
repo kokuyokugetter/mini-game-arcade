@@ -45,23 +45,23 @@ function draw(c, seeds) {
 }
 
 // Sample a monotonic clock so delayed callbacks cannot lose seconds.
-let timerId = null, startedAt = 0, elapsed = 0;
+let timerId = null, startedAt = 0;
 function startTimer() {
   if (timerId!==null) return;
   startedAt = performance.now();
   function tick() {
-    const ms = elapsed + (performance.now()-startedAt);
+    const ms = performance.now()-startedAt;
     $("timer").textContent = Math.floor(ms/1000)+"秒";
     timerId = setTimeout(tick,Math.ceil(1000-ms%1000));
   }
-  timerId = setTimeout(tick,Math.ceil(1000-elapsed%1000));
+  timerId = setTimeout(tick,1000);
 }
 
 function stopTimer() {
   if (timerId===null) return;
   clearTimeout(timerId);
   timerId = null;
-  elapsed += performance.now()-startedAt;
+  const elapsed = performance.now()-startedAt;
   $("timer").textContent = (elapsed/1000).toFixed(1)+"秒";
 }
 
@@ -120,7 +120,6 @@ function generate(level,n,c) {
 
 function reset() {
   stopTimer();
-  elapsed = 0;
   $("finishTime").textContent = "";
   $("timer").textContent = "0秒";
   lives = maxLives;
@@ -188,7 +187,7 @@ function render(message, focus) {
     s.setAttribute("aria-label",names[k]+" 残り"+v+"匹");
     return s;
   }));
-  $("undo").disabled = !lives || historyStack.length===(trial?.depth??0);
+  $("undo").disabled = won || !lives || historyStack.length===(trial?.depth??0);
   $("choices").hidden = !trial;
   $("trial").setAttribute("aria-pressed",!!trial);
   $("trial").disabled = !lives || won || !!trial;
@@ -277,13 +276,35 @@ function miss(i, fromTrial = false) {
   }
 }
 
-function autoCross(i) {
-  if (!$("auto").checked) return;
-  for (const j of p.cells) {
-    const dx = Math.abs(p.col(i)-p.col(j));
-    const dy = Math.abs(p.row(i)-p.row(j));
-    if (!state[j] && (!dx || !dy || (dx===1 && dy===1))) state[j]=1;
+function locked(i) {
+  return state[i]===2 && (!trial || trial.base[i]===2);
+}
+
+// Keep discoveries and their automatic marks in every undo snapshot.
+// Manual marks made before finding a cat can still be undone.
+function confirmCats(cats) {
+  if (!cats.length) return;
+  const marks = new Set();
+  if ($("auto").checked) {
+    for (const i of cats) {
+      const color = p.colors[i];
+      const found = p.cells.filter(j => p.colors[j]===color && state[j]===2).length;
+      for (const j of p.cells) {
+        const dx = Math.abs(p.col(i)-p.col(j));
+        const dy = Math.abs(p.row(i)-p.row(j));
+        const sameColor = found===p.need[color] && p.colors[j]===color;
+        if (!dx || !dy || (dx===1 && dy===1) || sameColor) marks.add(j);
+      }
+    }
   }
+  for (const snapshot of [...historyStack,state]) {
+    for (const i of cats) snapshot[i]=2;
+    for (const j of marks) if (!snapshot[j]) snapshot[j]=1;
+  }
+  historyStack = historyStack.filter((snapshot,k)=>{
+    const next = historyStack[k+1] ?? state;
+    return snapshot.some((v,i)=>v!==next[i]);
+  });
 }
 
 // A double tap shares the snapshot taken on its first tap.
@@ -295,12 +316,15 @@ function placeCat(i) {
     return;
   }
   state[i]=2;
-  if (!trial) autoCross(i);
+  if (!trial) confirmCats([i]);
   render();
 }
 
 function single(i) {
-  if (won || busy || !lives) return;
+  if (won || busy || !lives || locked(i)) {
+    tap=null;
+    return;
+  }
   const now = performance.now();
   if (tap && tap.i===i && now-tap.time<360) {
     return placeCat(i);
@@ -367,7 +391,7 @@ board.onkeydown = e => {
   if (e.key!=="Backspace" && e.key!=="Delete") return;
   e.preventDefault();
   const i = Array.prototype.indexOf.call(board.children,e.target);
-  if (busy || won || !lives || !state[i]) return;
+  if (busy || won || !lives || !state[i] || locked(i)) return;
   tap=null;
   save();
   state[i]=0;
@@ -375,7 +399,7 @@ board.onkeydown = e => {
 };
 board.onclick = e => {
   const i = Array.prototype.indexOf.call(board.children,e.target);
-  if (e.detail===0 && i>=0 && !e.pointerType && !busy && !won && lives) {
+  if (e.detail===0 && i>=0 && !locked(i) && !e.pointerType && !busy && !won && lives) {
     tap=null;
     save();
     if (state[i]===1) return placeCat(i);
@@ -389,7 +413,7 @@ document.addEventListener("pointerdown",e=>{
   if (drag && e.pointerId!==drag.id) drag=null;
 },true);
 $("undo").onclick = () => {
-  if (won) startTimer();
+  tap=null;
   state = historyStack.pop();
   render();
 };
@@ -416,9 +440,7 @@ $("keep").onclick = () => {
   if (p.cells.some(i=>proposed[i]!==base[i])) {
     save();
     state=proposed;
-    for (const i of p.cells) {
-      if (state[i]===2 && base[i]!==2) autoCross(i);
-    }
+    confirmCats(p.cells.filter(i=>state[i]===2 && base[i]!==2));
   }
   render();
 };
