@@ -131,6 +131,22 @@ function reset() {
   render();
 }
 
+// On touch screens the click following board pointerup may land on a
+// newly opened dialog. Only accept pointer clicks begun inside that dialog.
+function showResult(dialog) {
+  let armed = false;
+  dialog.onpointerdown = () => { armed = true; };
+  function guard(e) {
+    if (e.detail && !armed) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+  dialog.addEventListener("click",guard,true);
+  dialog.addEventListener("close",()=>dialog.removeEventListener("click",guard,true),{once:true});
+  dialog.showModal();
+}
+
 function render(message, focus) {
   $("hearts").textContent = "♥".repeat(lives)+"♡".repeat(maxLives-lives);
   $("hearts").setAttribute("aria-label","残り"+lives+"つ");
@@ -161,7 +177,7 @@ function render(message, focus) {
     const label = labelFor(p.level);
     $("found").textContent = p.n+"匹の猫をみんな見つけたよ！";
     $("result").textContent = label+"　"+p.n+"×"+p.n+"　"+(hints ? "ヒント "+hints+"回" : "ノーヒント！");
-    $("clear").showModal();
+    showResult($("clear"));
   }
   $("left").textContent = won ? "全員発見！" : "あと "+total+" 匹";
   $("counts").replaceChildren(...remaining.map((v,k)=>{
@@ -257,7 +273,7 @@ function miss(i, fromTrial = false) {
   if (!lives) {
     stopTimer();
     $("lastMiss").textContent = reason+" ライフ3つで再挑戦できます。";
-    $("lost").showModal();
+    showResult($("lost"));
   }
 }
 
