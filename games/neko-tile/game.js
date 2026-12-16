@@ -102,13 +102,6 @@ function generate(level,n,c) {
       p.level = level;
       busy = false;
       document.querySelectorAll("main button").forEach(b => b.disabled=false);
-      board.style.setProperty("--n",n);
-      board.replaceChildren(...p.colors.map(k => {
-        const b = document.createElement("button");
-        b.className="cell";
-        b.style.setProperty("--color",paint[k]);
-        return b;
-      }));
       $("size").textContent = labelFor(level)+"\n"+n+"×"+n+"・"+c+"色";
       reset();
       return;
@@ -124,6 +117,15 @@ function reset() {
   $("timer").textContent = "0秒";
   lives = maxLives;
   hints = 0;
+  // Recreate tiles on retries too, so pressed, disabled and painted states
+  // from the previous attempt cannot carry over to the same layout.
+  board.style.setProperty("--n",p.n);
+  board.replaceChildren(...p.colors.map(k => {
+    const b = document.createElement("button");
+    b.className="cell";
+    b.style.setProperty("--color",paint[k]);
+    return b;
+  }));
   state = p.cells.map(()=>0);
   historyStack = [];
   trial = tap = drag = null;
